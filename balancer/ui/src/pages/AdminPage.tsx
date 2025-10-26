@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import { FormattedMessage, defineMessages, useIntl } from "react-intl";
+import {useEffect, useState} from "react";
+import {FormattedMessage, defineMessages, useIntl} from "react-intl";
 
-import { Card } from "@/components/Card";
-import { ReadableTimestamp } from "@/components/ReadableTimestamp";
+import {Card} from "@/components/Card";
+import {ReadableTimestamp} from "@/components/ReadableTimestamp";
 
 const buttonClasses =
-  "inline m-0 bg-gray-700 text-white p-2 px-3 text-sm rounded-sm disabled:cursor-wait disabled:opacity-50";
+    "inline m-0 bg-gray-700 text-white p-2 px-3 text-sm rounded-sm disabled:cursor-wait disabled:opacity-50";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -20,14 +20,14 @@ const messages = defineMessages({
   },
 });
 
-function RestartInstanceButton({ team }: { team: string }) {
+function RestartInstanceButton({team}: { team: string }) {
   const intl = useIntl();
   const [restarting, setRestarting] = useState(false);
 
   const restart = async (event: React.MouseEvent) => {
     event.preventDefault();
     const confirmed = confirm(
-      intl.formatMessage(messages.admin_restart_team_confirmation, { team })
+        intl.formatMessage(messages.admin_restart_team_confirmation, {team})
     );
     if (!confirmed) {
       return;
@@ -44,28 +44,29 @@ function RestartInstanceButton({ team }: { team: string }) {
       setRestarting(false);
     }
   };
+
   return (
-    <button className={buttonClasses} disabled={restarting} onClick={restart}>
-      {restarting ? (
-        <FormattedMessage
-          id="admin_table.restarting"
-          defaultMessage="restarting..."
-        />
-      ) : (
-        <FormattedMessage id="admin_table.restart" defaultMessage="restart" />
-      )}
-    </button>
+      <button className={buttonClasses} disabled={restarting} onClick={restart}>
+        {restarting ? (
+            <FormattedMessage
+                id="admin_table.restarting"
+                defaultMessage="restarting..."
+            />
+        ) : (
+            <FormattedMessage id="admin_table.restart" defaultMessage="restart"/>
+        )}
+      </button>
   );
 }
 
-function DeleteInstanceButton({ team }: { team: string }) {
+function DeleteInstanceButton({team}: { team: string }) {
   const intl = useIntl();
   const [deleting, setDeleting] = useState(false);
 
   const remove = async (event: React.MouseEvent) => {
     event.preventDefault();
     const confirmed = confirm(
-      intl.formatMessage(messages.admin_delete_team_confirmation, { team })
+        intl.formatMessage(messages.admin_delete_team_confirmation, {team})
     );
     if (!confirmed) {
       return;
@@ -83,16 +84,57 @@ function DeleteInstanceButton({ team }: { team: string }) {
     }
   };
   return (
-    <button className={buttonClasses} disabled={deleting} onClick={remove}>
-      {deleting ? (
-        <FormattedMessage
-          id="admin_table.deleting"
-          defaultMessage="deleting..."
-        />
-      ) : (
-        <FormattedMessage id="admin_table.delete" defaultMessage="delete" />
-      )}
-    </button>
+      <button className={buttonClasses} disabled={deleting} onClick={remove}>
+        {deleting ? (
+            <FormattedMessage
+                id="admin_table.deleting"
+                defaultMessage="deleting..."
+            />
+        ) : (
+            <FormattedMessage id="admin_table.delete" defaultMessage="delete"/>
+        )}
+      </button>
+  );
+}
+
+function CreateNotificationButton({onCreated}: { onCreated: () => Promise<void> }) {
+  const [sending, setSending] = useState(false);
+
+  const sendNotification = async () => {
+    const title = ""; // optional title for now
+    const message = prompt("Enter notification message", "Notification message") || "";
+    if (!message) return;
+
+    setSending(true);
+    try {
+      const res = await fetch(`/balancer/api/admin/notifications`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title,
+          message,
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to create notification (${res.status})`);
+      }
+      await onCreated();
+    } catch (error) {
+      console.error("Error sending notification:", error);
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+      <button className={buttonClasses} disabled={sending} onClick={sendNotification}>
+        {sending ? (
+            <FormattedMessage id="admin_table.sendingNotification" defaultMessage="sending..."/>
+        ) : (
+            <FormattedMessage id="admin_table.createNotification" defaultMessage="Create"/>
+        )}
+      </button>
   );
 }
 
@@ -110,12 +152,28 @@ interface TeamRaw {
   lastConnect: string;
 }
 
+interface Notification {
+  id: number;
+  title?: string;
+  message: string;
+  createdAt: Date;
+  team?: string;
+}
+
+interface NotificationRaw {
+  id: number;
+  title?: string;
+  message: string;
+  createdAt: string;
+  team?: string;
+}
+
 async function fetchAdminData(): Promise<Team[]> {
   const response = await fetch(`/balancer/api/admin/all`);
   if (!response.ok) {
     throw new Error("Failed to fetch current teams");
   }
-  const { instances } = (await response.json()) as { instances: TeamRaw[] };
+  const {instances} = (await response.json()) as { instances: TeamRaw[] };
 
   return instances.map((team) => ({
     ...team,
@@ -124,8 +182,22 @@ async function fetchAdminData(): Promise<Team[]> {
   }));
 }
 
+async function fetchNotifications(): Promise<Notification[]> {
+  const response = await fetch(`/balancer/api/notifications`);
+  if (!response.ok) {
+    throw new Error("Failed to fetch notifications");
+  }
+  const {notifications} = (await response.json()) as { notifications: NotificationRaw[] };
+
+  return notifications.map((n) => ({
+    ...n,
+    createdAt: new Date(n.createdAt),
+  }));
+}
+
 export default function AdminPage() {
   const [teams, setTeams] = useState<Team[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
 
   async function updateAdminData() {
     try {
@@ -139,10 +211,22 @@ export default function AdminPage() {
     }
   }
 
+  async function updateNotifications() {
+    try {
+      setNotifications(await fetchNotifications());
+    } catch (err) {
+      console.error("Failed to fetch notifications!", err);
+    }
+  }
+
   useEffect(() => {
     updateAdminData();
+    updateNotifications();
 
-    const interval = setInterval(updateAdminData, 5000);
+    const interval = setInterval(() => {
+      updateAdminData();
+      updateNotifications();
+    }, 5000);
 
     return () => {
       clearInterval(interval);
@@ -150,61 +234,105 @@ export default function AdminPage() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-2 w-full lg:max-w-4xl">
-      <h1 className="text-xl font-semibold">
-        <FormattedMessage
-          id="admin_table.table_header"
-          defaultMessage="Active Teams"
-        />
-      </h1>
+      <div className="flex flex-col w-full gap-5 lg:max-w-4xl">
+        <div className="flex flex-col gap-2 w-full lg:max-w-4xl">
+          <h1 className="text-xl font-semibold">
+            <FormattedMessage
+                id="admin_table.table_header"
+                defaultMessage="Active Teams"
+            />
+          </h1>
 
-      {teams.length === 0 && (
-        <span className="text-gray-700">
+          {teams.length === 0 && (
+              <span className="text-gray-700">
           <FormattedMessage
-            id="admin_table.no_teams"
-            defaultMessage="No active teams"
+              id="admin_table.no_teams"
+              defaultMessage="No active teams"
           />
         </span>
-      )}
+          )}
 
-      {teams.map((team) => {
-        const createdAt = new Date(team.createdAt);
-        const lastConnect = new Date(team.lastConnect);
+          {teams.map((team) => {
+            const createdAt = new Date(team.createdAt);
+            const lastConnect = new Date(team.lastConnect);
 
-        return (
-          <Card
-            key={team.team}
-            className="grid grid-cols-2 sm:grid-cols-4 items-center gap-8 gap-y-2 p-4"
-          >
-            <div>
-              <h4 className="font-semibold">{team.team}</h4>
-              <p className="text-sm text-gray-800 dark:text-gray-200">
+            return (
+                <Card
+                    key={team.team}
+                    className="grid grid-cols-2 sm:grid-cols-4 items-center gap-8 gap-y-2 p-4"
+                >
+                  <div>
+                    <h4 className="font-semibold">{team.team}</h4>
+                    <p className="text-sm text-gray-800 dark:text-gray-200">
+                      <FormattedMessage
+                          id="admin_table.created"
+                          defaultMessage="created"
+                      />{" "}
+                      <ReadableTimestamp date={createdAt}/>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-800 dark:text-gray-200">
+                      {team.ready ? "up and running 🟢" : "down ⚠️"}
+                    </p>
+                    <p className="text-sm text-gray-800 dark:text-gray-200">
+                      {" "}
+                      <FormattedMessage
+                          id="admin_table.latUsed"
+                          defaultMessage="last used"
+                      />{" "}
+                      <ReadableTimestamp date={lastConnect}/>
+                    </p>
+                  </div>
+
+                  <DeleteInstanceButton team={team.team}/>
+                  <RestartInstanceButton team={team.team}/>
+                </Card>
+            );
+          })}
+        </div>
+        <div>
+          <div className="flex flex-col gap-2 w-full lg:max-w-4xl">
+            <div className="flex gap-5 items-baseline lg:max-w-4xl">
+              <h1 className="text-xl font-semibold">
                 <FormattedMessage
-                  id="admin_table.created"
-                  defaultMessage="created"
-                />{" "}
-                <ReadableTimestamp date={createdAt} />
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-800 dark:text-gray-200">
-                {team.ready ? "up and running 🟢" : "down ⚠️"}
-              </p>
-              <p className="text-sm text-gray-800 dark:text-gray-200">
-                {" "}
-                <FormattedMessage
-                  id="admin_table.latUsed"
-                  defaultMessage="last used"
-                />{" "}
-                <ReadableTimestamp date={lastConnect} />
-              </p>
+                    id="admin_notifications.title"
+                    defaultMessage="Notifications"
+                />
+              </h1>
+              <CreateNotificationButton onCreated={updateNotifications}/>
             </div>
 
-            <DeleteInstanceButton team={team.team} />
-            <RestartInstanceButton team={team.team} />
-          </Card>
-        );
-      })}
-    </div>
+            {notifications.length === 0 && (
+                <span className="text-gray-700">
+              <FormattedMessage
+                  id="admin_table.no_notifications"
+                  defaultMessage="No sent notifications"
+              />
+            </span>
+            )}
+
+            {notifications.length > 0 && (
+              <div className="flex flex-col gap-3 mt-2">
+                {notifications.map((n) => (
+                  <Card key={n.id} className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex flex-col">
+                        {n.title && (
+                          <h4 className="font-semibold mb-1">{n.title}</h4>
+                        )}
+                        <p className="text-sm text-gray-800 dark:text-gray-200">{n.message}</p>
+                      </div>
+                      <div className="text-sm text-gray-800 dark:text-gray-200 ml-4 shrink-0">
+                        <ReadableTimestamp date={n.createdAt} />
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
   );
 }
