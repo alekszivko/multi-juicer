@@ -14,3 +14,8 @@ rules:
   - apiGroups: [""] # "" indicates the core API group
     resources: ["pods"]
     verbs: ["get", "list", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      - {{ .Values.balancer.notifications.configMapName | quote }}
+    verbs: ["get", "update", "patch"]

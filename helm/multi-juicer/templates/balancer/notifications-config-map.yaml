@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.balancer.notifications.configMapName | quote }}
+  labels:
+    {{- include "multi-juicer.balancer.labels" . | nindent 4 }}
+data:
+  {{ .Values.balancer.notifications.fileName }}: |
+    {{ .Values.balancer.notifications.initial | toPrettyJson | nindent 4 }}
+

@@ -87,6 +87,11 @@ balancer:
       # -- Optional Allows to add additional labels to the service monitor. The Prometheus Operator can be adjusted to look for specific labels in ServiceMonitors.
       # -- If you use the kube-prometheus-stack helm chart, the default label looked for is `release=<kube-prometheus-release-name>
       labels: {}
+  notifications:
+    configMapName: admin-notifications
+    fileName: admin-notifications.json
+    initial:
+      notifications: []
 
 config:
   # -- Specifies how many JuiceShop instances MultiJuicer should start at max. Set to -1 to remove the max Juice Shop instance cap
